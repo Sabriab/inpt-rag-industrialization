@@ -36,6 +36,15 @@
 - `uv run python scripts/probes/e5_fastembed.py /tmp/fe_vecs.json` + comparaison ST -> OK (cosinus 1.0, diff max `8.94e-08`).
 - `uv run ruff check src` -> OK (0 erreur).
 
+## Validation Cloud réelle (2026-12-10)
+- **GitHub public (student edition)** : `https://github.com/Sabriab/inpt-rag-industrialization` (branche orpheline `public-main -> main`, 0 fuite `instructor.md`/`correction.md`/`.env`).
+- **GitHub Actions CI (`RAG CI`)** : Vert (`https://github.com/Sabriab/inpt-rag-industrialization/actions/runs/48650218725`, 38 s — Ruff + 23 Pytest + Recall@4 >= 0.85).
+- **Qdrant Cloud (`atlas_kb`, free tier GCP `europe-west3`)** : Ingestion distante 14 fichiers -> 43 points, no-op idempotent, incrémental add/update/delete (43 -> 44 -> 44 -> 43), filtres métadonnées (`active_only`, `equipment`), collection `knowledge_base` existante intacte.
+- **Qdrant Cloud Inference (`EMBEDDING_INFERENCE=server`)** : RSS mesurée **131,0 Mo** (7,3x plus léger que FastEmbed local à 960,3 Mo).
+- **Groq Cloud (`openai/gpt-oss-20b`)** : Inférence réelle vérifiée (PC-200 = `16 bar`, OCR VR-12 = `Tous les 6 mois`, DOCX hydro = `24 bar (348 psi)`, abstention honnête sur `PC-300`).
+- **Langfuse Cloud (v4 OTLP `/api/public/otel/v1/traces`)** : Export HTTP 200 vérifié via `GET /api/public/v2/observations`.
+- **Docker Compose complet local (`qdrant` + `ingest` + `api` + `ui`)** : Tous les conteneurs healthy (`qdrant` 134,1 MiB, `api` 877 MiB, `ui` 53,2 MiB), `/health`, `/query`, `/analytics/incidents` et `:8501/_stcore/health` validés, puis arrêt propre (`docker compose down`).
+- **Streamlit Community Cloud** : Déployé et vérifié en ligne sur `https://inpt-rag-industrialization.streamlit.app/` (Python 3.12, `apps/requirements.txt` sans `fastembed`/`fastapi`, DuckDB analytics vérifié en direct). Voir `docs/cloud-validation.md`.
+
 ## Bloqueurs / Points ouverts
-- Clé `GROQ_API_KEY` non configurée dans `inpt-rag-industrialization/.env` (aucune clé copiée automatiquement depuis d'autres dossiers). Les tests hors ligne couvrent tout le pipeline ; un smoke test Groq live pourra être exécuté dès que l'intervenant fournira ou autorisera une clé.
-- Pas de `pandoc` ni `libreoffice` installés pour convertir les slides Markdown en PDF ; à vérifier si on utilise Marp CLI via `npx` (Node 22 disponible) ou un script Python/WeasyPrint/ReportLab/PyMuPDF léger pour générer des PDF propres.
+- **Secrets Streamlit Community Cloud** : Pour respecter la séparation de sécurité (aucune saisie automatisée de clés API dans le navigateur), l'intervenant doit coller les clés TOML (`GROQ_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION="atlas_kb"`, `EMBEDDING_INFERENCE="server"`, `LANGFUSE_*`) dans **Manage app → Settings → Secrets** sur `https://inpt-rag-industrialization.streamlit.app/` afin d'activer la recherche Qdrant Cloud + Groq + Langfuse directement dans l'UI publique.
