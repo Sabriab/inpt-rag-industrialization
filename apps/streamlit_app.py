@@ -24,8 +24,8 @@ if str(SRC) not in sys.path:
 from streamlit.errors import StreamlitSecretNotFoundError
 
 from rag_lab.analytics import IncidentAnalytics, route_question
-from rag_lab.api import build_default_runtime
 from rag_lab.config import Settings
+from rag_lab.runtime import build_default_runtime
 from rag_lab.tracing import TraceLogger
 
 # Load Streamlit Cloud secrets into os.environ when deployed remotely
@@ -60,7 +60,15 @@ with st.sidebar:
     mode = st.selectbox("Mode de recherche", ["hybrid", "dense", "sparse"])
     top_k = st.slider("Top-K extraits", min_value=1, max_value=8, value=4)
     active_only = st.checkbox("Révisions actives uniquement", value=True)
-    st.caption(f"Backend : {'FastAPI (' + API_URL + ')' if API_URL else 'Direct (RagEngine local)'}")
+    if API_URL:
+        st.caption(f"Backend : FastAPI ({API_URL})")
+    else:
+        _s = Settings.from_env()
+        _inf = "Qdrant Cloud Inference" if (_s.embedding_inference == "server" and _s.qdrant_url) else "Local FastEmbed"
+        _llm = f"Groq ({_s.groq_model})" if _s.groq_api_key else "ExtractiveLLM (offline)"
+        st.caption(f"Backend : Direct — {_inf} | {_llm}")
+        if not _s.qdrant_url:
+            st.warning("Configurez `QDRANT_URL`, `QDRANT_API_KEY`, `GROQ_API_KEY` et `EMBEDDING_INFERENCE = \"server\"` dans Settings → Secrets.")
 
 
 def ask_backend(question: str) -> dict:
@@ -80,14 +88,18 @@ def ask_backend(question: str) -> dict:
         r.raise_for_status()
         return r.json()
 
-    engine, _store, _s, tracer = _load_local_engine()
     if route_question(question) == "analytics":
         summary = IncidentAnalytics().summary_by_equipment(equipment=eq)
         lines = [
             f"- **{r['equipment']}** : {r['incident_count']} incidents, {r['total_downtime_min']} min d'arrêt (moy. {r['avg_downtime_min']} min)"
             for r in summary
         ]
-        tracer.log(route="analytics", question=question, status="answered", extra={"summary": summary})
+        s = Settings.from_env()
+        TraceLogger(
+            langfuse_public_key=s.langfuse_public_key,
+            langfuse_secret_key=s.langfuse_secret_key,
+            langfuse_base_url=s.langfuse_base_url,
+        ).log(route="analytics", question=question, status="answered", extra={"summary": summary})
         return {
             "status": "answered",
             "answer": "Agrégation exacte (DuckDB — `incidents.csv`) :\n" + "\n".join(lines),
@@ -96,6 +108,8 @@ def ask_backend(question: str) -> dict:
             "evidence": [],
             "timings": {},
         }
+
+    engine, _store, _s, tracer = _load_local_engine()
 
     engine.top_k = top_k
     engine.search_mode = mode

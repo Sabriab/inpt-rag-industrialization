@@ -14,10 +14,9 @@ from pydantic import BaseModel, Field
 
 from rag_lab.analytics import IncidentAnalytics
 from rag_lab.config import Settings
-from rag_lab.embeddings import E5Encoder
 from rag_lab.engine import RagEngine
-from rag_lab.llm import ExtractiveLLM, GroqClient
-from rag_lab.store import BM25Encoder, CloudDenseEncoder, CloudSparseEncoder, QdrantStore
+from rag_lab.runtime import build_default_runtime
+from rag_lab.store import QdrantStore
 from rag_lab.tracing import TraceLogger
 
 
@@ -55,20 +54,6 @@ class QueryResponse(BaseModel):
     evidence: list[EvidenceItem]
     timings: dict[str, float]
     usage: dict[str, int]
-
-
-def build_default_runtime(settings: Settings | None = None) -> tuple[RagEngine, QdrantStore, Settings]:
-    s = settings or Settings.from_env()
-    if s.embedding_inference == "server" and s.qdrant_url:
-        dense = CloudDenseEncoder(s.embedding_model, s.embedding_dim)
-        sparse = CloudSparseEncoder()
-    else:
-        dense = E5Encoder(s.cache_dir / "fastembed")
-        sparse = BM25Encoder(s.cache_dir / "fastembed")
-    store = QdrantStore.from_settings(s, dense, sparse)
-    llm = GroqClient(s) if (s.groq_api_key and s.groq_model) else ExtractiveLLM()
-    engine = RagEngine(dense, store, llm, top_k=s.top_k, context_budget=s.context_token_budget)
-    return engine, store, s
 
 
 def create_app(engine: RagEngine | None = None, store: QdrantStore | None = None) -> FastAPI:
