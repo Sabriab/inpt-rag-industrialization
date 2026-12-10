@@ -11,7 +11,13 @@ from rag_lab.store import BM25Encoder, CloudDenseEncoder, CloudSparseEncoder, Qd
 def build_default_runtime(settings: Settings | None = None) -> tuple[RagEngine, QdrantStore, Settings]:
     """Build RagEngine + QdrantStore using server-side Qdrant Cloud inference or local FastEmbed."""
     s = settings or Settings.from_env()
-    if s.embedding_inference == "server" and s.qdrant_url:
+    use_server = s.embedding_inference == "server"
+    if not use_server and s.qdrant_url:
+        try:
+            import fastembed  # noqa: F401
+        except ImportError:
+            use_server = True
+    if use_server and s.qdrant_url:
         dense = CloudDenseEncoder(s.embedding_model, s.embedding_dim)
         sparse = CloudSparseEncoder()
     else:
