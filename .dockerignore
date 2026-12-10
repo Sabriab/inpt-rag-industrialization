@@ -1,0 +1,15 @@
+.git
+.venv
+.cache
+.qdrant
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+.env
+dist
+sessions
+docs
+*.md
+!README.md
+!data/**/*.md

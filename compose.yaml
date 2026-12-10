@@ -1,0 +1,72 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.13.6
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && printf \"GET /readyz HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q 200 <&3'"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  # One-shot offline ingestion job:
+  #   docker compose --profile ingest run --rm ingest
+  ingest:
+    build:
+      context: .
+      target: ingest
+    profiles: ["ingest"]
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-atlas_kb}
+      FASTEMBED_CACHE_PATH: /app/.cache/fastembed
+    volumes:
+      - ./data/corpus:/app/data/corpus:ro
+      - fastembed_cache:/app/.cache/fastembed
+
+  api:
+    build:
+      context: .
+      target: runtime
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-atlas_kb}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
+      FASTEMBED_CACHE_PATH: /app/.cache/fastembed
+    volumes:
+      - fastembed_cache:/app/.cache/fastembed
+      - rag_logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ui:
+    build:
+      context: .
+      target: runtime
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8501:8501"
+    environment:
+      RAG_API_URL: http://api:8000
+    command: ["streamlit", "run", "apps/streamlit_app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+
+volumes:
+  qdrant_data:
+  fastembed_cache:
+  rag_logs:

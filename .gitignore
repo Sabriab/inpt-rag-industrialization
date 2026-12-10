@@ -1,0 +1,13 @@
+.venv/
+.cache/
+.qdrant/
+.pytest_cache/
+__pycache__/
+*.pyc
+.env
+*.sqlite
+*.duckdb
+artifacts/
+dist/
+logs/
+.ruff_cache/
