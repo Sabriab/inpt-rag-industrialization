@@ -44,7 +44,13 @@ API_URL = os.environ.get("RAG_API_URL", "").rstrip("/")
 
 @st.cache_resource
 def _load_local_engine():
+    import importlib.util
+
     s = Settings.from_env()
+    if s.qdrant_url and importlib.util.find_spec("fastembed") is None:
+        from dataclasses import replace
+
+        s = replace(s, embedding_inference="server")
     engine, store, settings = build_default_runtime(s)
     tracer = TraceLogger(
         langfuse_public_key=s.langfuse_public_key,
@@ -63,8 +69,11 @@ with st.sidebar:
     if API_URL:
         st.caption(f"Backend : FastAPI ({API_URL})")
     else:
+        import importlib.util
+
         _s = Settings.from_env()
-        _inf = "Qdrant Cloud Inference" if (_s.embedding_inference == "server" and _s.qdrant_url) else "Local FastEmbed"
+        _use_cloud = bool(_s.qdrant_url and (_s.embedding_inference == "server" or importlib.util.find_spec("fastembed") is None))
+        _inf = "Qdrant Cloud Inference" if _use_cloud else "Local FastEmbed"
         _llm = f"Groq ({_s.groq_model})" if _s.groq_api_key else "ExtractiveLLM (offline)"
         st.caption(f"Backend : Direct — {_inf} | {_llm}")
         if not _s.qdrant_url:
